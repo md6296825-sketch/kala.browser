@@ -23,6 +23,10 @@ jobs:
                       if not os.path.exists(ks):
                           os.makedirs(os.path.dirname(ks), exist_ok=True)
                           subprocess.run(["keytool", "-genkeypair", "-v", "-keystore", ks, "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US"], check=True)
+          for sf in glob.glob("**/settings.gradle*", recursive=True):
+              st = open(sf).read()
+              st = "\n".join([ln for ln in st.splitlines() if "foojay-resolver-convention" not in ln])
+              open(sf, "w").write(st + "\n")
           '
           chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
