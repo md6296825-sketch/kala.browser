@@ -1,31 +1,61 @@
 name: Build APK
-on: [workflow_dispatch, push]
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { java-version: '17', distribution: 'temurin' }
-      - run: |
-          mkdir -p p && unzip -q "kala-browser (1).zip" -d p && cd p
-          mkdir -p app/src/main
-          [ -f app/google-services.json ] || [ -f app/src/main/google-services.json ] || echo '{"project_info":{"project_number":"0","firebase_url":"","project_id":"demo-project","storage_bucket":""},"client":[],"configuration_version":"1"}' > app/src/main/google-services.json
-          python3 -c 'import glob, os, re, subprocess
-          ks = os.path.abspath("debug.keystore")
-          subprocess.run(["keytool", "-genkeypair", "-v", "-keystore", ks, "-storepass", "android", "-keypass", "android", "-alias", "androiddebugkey", "-keyalg", "RSA", "-keysize", "2048", "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US"], check=True)
-          for sf in glob.glob("**/settings.gradle*", recursive=True):
-              st = open(sf).read()
-              st = "\n".join([ln for ln in st.splitlines() if "foojay-resolver-convention" not in ln])
-              open(sf, "w").write(st + "\n")
-          for gf in glob.glob("app/build.gradle*", recursive=True):
-              gt = open(gf).read()
-              gt = re.sub(r"storeFile\s*=\s*file\([^\)]*\)", f"storeFile = file(\"{ks}\")", gt)
-              gt = re.sub(r"storePassword\s*=\s*\"[^\"]*\"", "storePassword = \"android\"", gt)
-              gt = re.sub(r"keyPassword\s*=\s*\"[^\"]*\"", "keyPassword = \"android\"", gt)
-              gt = re.sub(r"keyAlias\s*=\s*\"[^\"]*\"", "keyAlias = \"androiddebugkey\"", gt)
-              open(gf, "w").write(gt)
-          '
-          chmod +x gradlew && ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with: { name: kala-browser-apk, path: p/app/build/outputs/apk/debug/app-debug.apk }
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Extract project ZIP
+        run: |
+          mkdir -p app_src
+          unzip -q "YOUR_ZIP_FILE_NAME.zip" -d app_src
+          ls -la app_src
+
+      - name: Prepare build files & Build APK
+        run: |
+          PROJECT_DIR=$(find app_src -maxdepth 3 -name "gradlew" -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Error: gradlew not found inside ZIP"
+            exit 1
+          fi
+          cd "$PROJECT_DIR"
+
+          if [ -f "settings.gradle.kts" ]; then
+            sed -i '/foojay-resolver-convention/d' settings.gradle.kts
+          fi
+
+          mkdir -p app
+          echo '{"project_info":{"project_number":"1234567890","project_id":"dummy-app","storage_bucket":"dummy-app.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:1234567890:android:abcdef123456","android_client_info":{"package_name":"com.aistudio.kalabrowser.qvmnkp"}},"api_key":[{"current_key":"AIzaSyDummyKey1234567890"}]}],"configuration_version":"1"}' > app/google-services.json
+
+          mkdir -p debug
+          if [ ! -f "debug/debug.keystore" ]; then
+            keytool -genkeypair -v -keystore debug/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          cp -f debug/debug.keystore debug.keystore
+          cp -f debug/debug.keystore app/debug.keystore
+
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kala-Browser-APK
+          path: "**/app/build/outputs/apk/debug/*.apk"
